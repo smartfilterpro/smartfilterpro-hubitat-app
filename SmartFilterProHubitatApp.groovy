@@ -32,7 +32,7 @@ import groovy.transform.Field
 // APP_VERSION must equal "version" in packageManifest.json (and
 // DRIVER_VERSION in both drivers). scripts/check_manifest.py enforces it in
 // CI; the release workflow tags main as v<version> once they agree.
-@Field static final String  APP_VERSION = "1.0.13"
+@Field static final String  APP_VERSION = "1.0.14"
 @Field static final String  VERSION_CHECK_URL = "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/main/packageManifest.json"
 
 // "Sign in with SmartFilterPro" (OAuth authorization code + PKCE). The hub
@@ -847,8 +847,9 @@ def checkDeviceHealth() {
         log.warn "⚠️ Device reachability changed: ${wasReachable} → ${isReachable}"
         state.lastKnownReachable = isReachable
 
-        // Send a status update to Core
-        if (state.sfpAccessToken) {
+        // Send a status update to Core (only once a SmartFilterPro
+        // thermostat is chosen: there is nothing to report it for before)
+        if (state.sfpAccessToken && state.sfpHvacId) {
             // Going offline: first report an open run up to its last
             // confirmation. Core skips runtime stamped before events it has
             // already processed, so that runtime must not wait for the
@@ -1004,6 +1005,18 @@ def handleEvent(evt) {
 
     if (!state.sfpAccessToken) {
         if (enableDebugLogging) log.warn "⚠️ handleEvent: Not linked (no access token), skipping"
+        return
+    }
+
+    // Signed in, but no SmartFilterPro thermostat chosen yet (the account
+    // has several and none is picked, or the one saved isn't on this
+    // account any more). There is nothing to record the event for: it used
+    // to be posted with an empty device_id, which Core rejects. A run that
+    // was open is forgotten too, so it can't be counted for whichever
+    // thermostat is picked later.
+    if (!state.sfpHvacId) {
+        if (enableDebugLogging) log.warn "⚠️ handleEvent: No SmartFilterPro thermostat chosen, skipping"
+        _rtForget(_rtKey(dev))
         return
     }
 
@@ -1481,6 +1494,16 @@ private boolean _rtReplaceSession(String k, Map expected, Map next) {
     return true
 }
 
+/** Drop the open run and its bookkeeping; the next event starts from Idle. */
+private void _rtForget(String k) {
+    if (!k) return
+    if (atomicState["rtSession_${k}"] != null) atomicState.remove("rtSession_${k}")
+    if (atomicState["rtConfirmed_${k}"] != null) atomicState.remove("rtConfirmed_${k}")
+    if (atomicState["rtLastStatus_${k}"] != null && atomicState["rtLastStatus_${k}"] != "Idle") {
+        atomicState["rtLastStatus_${k}"] = "Idle"
+    }
+}
+
 private String _rtLastStatus(String k) {
     return k ? (atomicState["rtLastStatus_${k}"] as String) : null
 }
@@ -1662,6 +1685,17 @@ private boolean _postToCoreWithJwt(Object body) {
     if (enableDebugLogging) log.debug "🚀 _postToCoreWithJwt called"
 
     List batch = (body instanceof List) ? (body as List) : [body]
+
+    // An event with no device_id can't be stored by Core (it answers 200 and
+    // skips it), so sending one only burns a sequence number and an outbox
+    // slot. Callers check for a chosen thermostat first; this catches any
+    // path that doesn't.
+    List unaddressed = batch.findAll { !((it as Map).device_id) }
+    if (unaddressed) {
+        log.warn "⚠️ Not sending ${unaddressed.size()} event(s) with no SmartFilterPro thermostat chosen"
+        batch = batch - unaddressed
+        if (!batch) return false
+    }
 
     // Reserve sequence numbers ONLY for events we're actually posting.
     // By this point the dedup check (_claimModeChangeSlot) in handleEvent

@@ -397,6 +397,49 @@ test("Core outage: queued pieces are delivered in order once Core is back") {
 }
 
 // ---------------------------------------------------------------------------
+println "\n(g2) signed in, no SmartFilterPro thermostat chosen"
+test("nothing is sent to Core, and no sequence number is used, until a thermostat is chosen") {
+    def h = harness()
+    h.install(t("2026-10-05 07:07:00"))
+    h.stateStore.sfpHvacId = null          // several on the account, none picked
+    h.stateStore.sfpHvacName = null
+    int before = h.attempts.size()
+    h.advanceTo(t("2026-10-05 08:00:00"))
+    h.deviceEvent("thermostatOperatingState", "heating")
+    h.deviceEvent("temperature", 71.0d)
+    h.advanceTo(t("2026-10-05 09:00:00"))  // checkpoints and health checks run
+    h.deviceEvent("thermostatOperatingState", "idle")
+
+    List sent = h.attempts.drop(before).flatten()
+    check(sent.isEmpty(), "posted ${sent.size()} event(s): ${sent.collect { "${it.event_type} device_id=${it.device_id}" }}")
+    Map counters = (h.atomicState.lastSequenceByDevice as Map) ?: [:]
+    check(!counters.containsKey("_unknown") && !counters.containsKey("null"), "sequence counters: ${counters.keySet()}")
+    check(((h.atomicState.outbox as List) ?: []).isEmpty(), "outbox holds ${(h.atomicState.outbox as List)?.size()} batch(es)")
+}
+
+test("a run open when the thermostat was un-chosen is not counted for the one picked later") {
+    def h = harness()
+    h.install(t("2026-10-05 07:07:00"))
+    h.advanceTo(t("2026-10-05 08:00:00"))
+    h.deviceEvent("thermostatOperatingState", "heating")     // run starts for e2e-hubitat
+    h.advanceTo(t("2026-10-05 08:20:00"))
+    h.stateStore.sfpHvacId = null                              // re-linked: saved thermostat not on the account
+    h.advanceTo(t("2026-10-05 08:21:00"))
+    h.deviceEvent("temperature", 71.0d)
+    h.advanceTo(t("2026-10-05 10:00:00"))
+    h.stateStore.sfpHvacId = "other-hubitat"                   // picks one, still heating
+    h.advanceTo(t("2026-10-05 10:01:00"))
+    h.deviceEvent("temperature", 72.0d)
+    h.advanceTo(t("2026-10-05 10:31:00"))
+    h.deviceEvent("thermostatOperatingState", "idle")
+
+    List forNew = h.core.findAll { it.device_id == "other-hubitat" }
+    long seconds = forNew.sum { ((it.runtime_seconds ?: 0) as long) } ?: 0L
+    check(seconds == 1800L, "other-hubitat got ${seconds} s, expected 1800 (10:01 to 10:31)")
+    check(h.core.every { it.device_id }, "an event went out with no device_id")
+}
+
+// ---------------------------------------------------------------------------
 println "\n(h) wire format"
 test("checkpoint payload matches tests/golden/checkpoint_event.json") {
     check(runA != null, "needs the 60-hour run")
