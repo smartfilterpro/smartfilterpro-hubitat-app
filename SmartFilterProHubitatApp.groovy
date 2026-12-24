@@ -32,7 +32,7 @@ import groovy.transform.Field
 // APP_VERSION must equal "version" in packageManifest.json (and
 // DRIVER_VERSION in both drivers). scripts/check_manifest.py enforces it in
 // CI; the release workflow tags main as v<version> once they agree.
-@Field static final String  APP_VERSION = "1.0.15"
+@Field static final String  APP_VERSION = "1.0.16"
 @Field static final String  VERSION_CHECK_URL = "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/main/packageManifest.json"
 
 // "Sign in with SmartFilterPro" (OAuth authorization code + PKCE). The hub
@@ -149,15 +149,18 @@ def mainPage() {
                 _signInHref("Sign In Again")
                 if (state.lastLoginError) paragraph "Last attempt: ${state.lastLoginError}"
             } else if (state.sfpAccessToken && state.sfpUserId) {
-                Map choices = (state.sfpHvacChoices instanceof Map) ? (state.sfpHvacChoices as Map) : [:]
+                Map choices = _allHvacChoices()
                 if (choices.isEmpty() && !state.sfpHvacId) {
-                    paragraph "Linked ✅ but your SmartFilterPro account has no Hubitat thermostat yet. Add your Hubitat thermostat in the SmartFilterPro app, then tap Sign in with SmartFilterPro again."
+                    paragraph "Linked ✅ but your SmartFilterPro account has no thermostats yet. Add your thermostat in the SmartFilterPro app, then tap Sign in with SmartFilterPro again."
                     _signInHref("Sign in with SmartFilterPro")
                 } else {
                     paragraph "Linked ✅ SmartFilterPro thermostat: ${state.sfpHvacName ?: '(not selected)'}"
+                    if (_statusOnly()) {
+                        paragraph "Status only: this hub shows ${state.sfpHvacName}'s filter status and can reset it. Its runtime comes from its own connection to SmartFilterPro, so nothing is sent from this hub."
+                    }
                     if (choices.size() > 1) {
                         href "selectHvacPage", title: (state.sfpHvacId ? "Switch Thermostat" : "Choose Thermostat"),
-                             description: "Your account has ${choices.size()} Hubitat thermostats. Pick the one this hub controls."
+                             description: "Your account has ${choices.size()} thermostats. Pick the one this hub controls, or one to show the status of."
                     }
                 }
                 href "linkPage", title: "Re-link",
@@ -231,29 +234,40 @@ def linkPage() {
             section("Last Error") { paragraph "${state.lastLoginError}" }
         }
 
-        Map choices = (state.sfpHvacChoices instanceof Map) ? (state.sfpHvacChoices as Map) : [:]
+        Map choices = _allHvacChoices()
         if (choices.size() > 1) {
             section("SmartFilterPro Thermostat") {
                 href "selectHvacPage", title: (state.sfpHvacId ? "Switch Thermostat" : "Choose Thermostat"),
-                     description: "Current: ${state.sfpHvacName ?: '(not selected)'} — ${choices.size()} Hubitat thermostats on your account"
+                     description: "Current: ${state.sfpHvacName ?: '(not selected)'} — ${choices.size()} thermostats on your account"
             }
         }
     }
 }
 
 def selectHvacPage() {
-    Map opts = (state.sfpHvacChoices instanceof Map) ? (state.sfpHvacChoices as Map) : [:]
+    Map opts = _allHvacChoices()
     // The pick is saved as soon as it is made (submitOnChange re-runs this
     // page), so there is no separate save step and it can be changed later.
     _saveHvacChoice(settings.chosenHvac?.toString(), opts)
+    Map labels = [:]
+    opts.each { k, v -> labels[k] = _isStatusOnlyId(k as String) ? "${v} (status only)".toString() : v }
     dynamicPage(name: "selectHvacPage", title: "SmartFilterPro Thermostat", install: false, uninstall: false) {
         section("Which SmartFilterPro thermostat does this hub control?") {
             if (opts.isEmpty()) {
-                paragraph "No Hubitat thermostats were returned for your account. Add one in the SmartFilterPro app, then sign in again."
+                paragraph "No thermostats were returned for your account. Add one in the SmartFilterPro app, then sign in again."
             } else {
                 input "chosenHvac", "enum", title: "Thermostat", required: false,
-                      options: opts, defaultValue: state.sfpHvacId, submitOnChange: true
-                paragraph(state.sfpHvacId ? "Saved ✅ ${state.sfpHvacName ?: state.sfpHvacId}. Runtime from this hub is recorded for it." : "Pick one to start recording runtime.")
+                      options: labels, defaultValue: state.sfpHvacId, submitOnChange: true
+                if (!state.sfpHvacId) {
+                    paragraph "Pick one to start recording runtime."
+                } else if (_statusOnly()) {
+                    paragraph "Saved ✅ ${state.sfpHvacName}, status only. This hub shows its filter status and can reset it, but sends no runtime: it reaches SmartFilterPro through its own connection."
+                } else {
+                    paragraph "Saved ✅ ${state.sfpHvacName ?: state.sfpHvacId}. Runtime from this hub is recorded for it."
+                }
+                if (labels.values().any { it.toString().endsWith("(status only)") }) {
+                    paragraph "<small>Status only: thermostats connected to SmartFilterPro some other way (for example Ecobee or Nest). Pick one to see its filter status here.</small>"
+                }
             }
         }
     }
@@ -265,7 +279,33 @@ private void _saveHvacChoice(String id, Map opts) {
     String before = state.sfpHvacName ?: state.sfpHvacId
     state.sfpHvacId = id
     state.sfpHvacName = opts[id]?.toString()
-    log.info "SmartFilterPro thermostat ${before ? "switched from ${before} " : ""}set to ${state.sfpHvacName}"
+    log.info "SmartFilterPro thermostat ${before ? "switched from ${before} " : ""}set to ${state.sfpHvacName}${_statusOnly() ? ' (status only)' : ''}"
+}
+
+/** This hub's own (Hubitat) thermostats, then the account's others (status only); id -> name. */
+private Map _allHvacChoices() {
+    Map all = [:]
+    if (state.sfpHvacChoices instanceof Map) all.putAll(state.sfpHvacChoices as Map)
+    if (state.sfpStatusChoices instanceof Map) {
+        (state.sfpStatusChoices as Map).each { k, v -> if (!all.containsKey(k)) all[k] = v }
+    }
+    return all
+}
+
+private boolean _isStatusOnlyId(String id) {
+    if (!id) return false
+    Map own = (state.sfpHvacChoices instanceof Map) ? (state.sfpHvacChoices as Map) : [:]
+    Map other = (state.sfpStatusChoices instanceof Map) ? (state.sfpStatusChoices as Map) : [:]
+    return !own.containsKey(id) && other.containsKey(id)
+}
+
+/**
+ * The chosen thermostat reaches SmartFilterPro through its own connection
+ * (Ecobee, Nest, ...). The hub shows its status and can reset its filter but
+ * must not send runtime for it: that would count the same runs twice.
+ */
+private boolean _statusOnly() {
+    return _isStatusOnlyId(state.sfpHvacId?.toString())
 }
 
 def statusPage() {
@@ -593,8 +633,8 @@ def oauthCallback() {
         }
 
         _applySignIn(body, "Sign in with SmartFilterPro")
-        Map got = (state.sfpHvacChoices instanceof Map) ? (state.sfpHvacChoices as Map) : [:]
-        String next = got.isEmpty() ? "Your SmartFilterPro account has no Hubitat thermostat yet. Add your Hubitat thermostat in the SmartFilterPro app, then come back to Hubitat and tap Sign in with SmartFilterPro again." :
+        Map got = _allHvacChoices()
+        String next = got.isEmpty() ? "Your SmartFilterPro account has no thermostats yet. Add your thermostat in the SmartFilterPro app, then come back to Hubitat and tap Sign in with SmartFilterPro again." :
                       _needsHvacChoice() ? "Next, back in Hubitat, choose which thermostat this hub controls." :
                       "Your hub is linked. There's nothing else to do."
         _html("Signed in to SmartFilterPro", next, true)
@@ -618,36 +658,35 @@ private void _applySignIn(Map body, String how) {
     state.sfpCoreTokenExp = _normalizeEpochSeconds(body.core_token_expires_at ?: body.expires_at)
     _clearAuthBroken("signed in (${how})")
 
-    // HVAC map - handle both single and multiple thermostats
-    Map choices = [:]
-    List ids = body.hvac_id instanceof List ? body.hvac_id : (body.hvac_id ? [body.hvac_id] : [])
-    List names = body.hvac_name instanceof List ? body.hvac_name : (body.hvac_name ? [body.hvac_name] : [])
-
-    ids.eachWithIndex { id, idx ->
-        if (id) {
-            // Safely get name, fall back to id if index out of bounds or null
-            String name = (idx < names.size() && names[idx]) ? names[idx].toString() : id.toString()
-            choices[id.toString()] = name
-        }
-    }
+    // This hub's own thermostats (hvac_id): runtime from the hub is recorded for them.
+    Map choices = _idNameMap(body.hvac_id, body.hvac_name)
     state.sfpHvacChoices = choices
+    // The account's other thermostats (status_hvac_id), connected to
+    // SmartFilterPro some other way: the hub can show their status only.
+    // Older hub_token workflows don't send these.
+    Map statusChoices = _idNameMap(body.status_hvac_id, body.status_hvac_name)
+    choices.keySet().each { statusChoices.remove(it) }
+    state.sfpStatusChoices = statusChoices
+    Map all = _allHvacChoices()
 
     // A thermostat chosen under an earlier sign-in that this account doesn't
     // have would post runtime to the wrong (or someone else's) thermostat.
-    if (choices && state.sfpHvacId && !choices.containsKey(state.sfpHvacId.toString())) {
+    if (all && state.sfpHvacId && !all.containsKey(state.sfpHvacId.toString())) {
         state.sfpHvacId = null
         state.sfpHvacName = null
         app.removeSetting("chosenHvac")
     }
     // Keep the saved name in step with what SmartFilterPro calls it now.
-    if (state.sfpHvacId && choices.containsKey(state.sfpHvacId.toString())) {
-        state.sfpHvacName = choices[state.sfpHvacId.toString()]
+    if (state.sfpHvacId && all.containsKey(state.sfpHvacId.toString())) {
+        state.sfpHvacName = all[state.sfpHvacId.toString()]
     }
-    if (choices.size() == 1) {
+    // One thermostat of this hub's own and nothing chosen yet: that's the one.
+    // A status-only thermostat is never picked without asking.
+    if (choices.size() == 1 && !state.sfpHvacId) {
         state.sfpHvacId = choices.keySet().first()
         state.sfpHvacName = choices.values().first()
-    } else if (choices.size() > 1) {
-        log.info "📋 Multiple HVACs found: ${choices.size()}"
+    } else if (all.size() > 1) {
+        log.info "📋 ${choices.size()} Hubitat thermostat(s) and ${statusChoices.size()} status-only on this account"
     }
 
     _forgetPasswordSettings()
@@ -666,10 +705,20 @@ private void _forgetPasswordSettings() {
     }
 }
 
-/** Signed in with several thermostats and none chosen yet. */
+/** Signed in, the account has thermostats, and none is chosen yet. */
 private boolean _needsHvacChoice() {
-    def choices = state.sfpHvacChoices
-    return choices instanceof Map && choices.size() > 1 && state.sfpHvacId == null
+    return state.sfpHvacId == null && !_allHvacChoices().isEmpty()
+}
+
+/** hub_token's parallel id and name lists (or single values) as id -> name. */
+private Map _idNameMap(def idsIn, def namesIn) {
+    List ids = idsIn instanceof List ? idsIn : (idsIn ? [idsIn] : [])
+    List names = namesIn instanceof List ? namesIn : (namesIn ? [namesIn] : [])
+    Map out = [:]
+    ids.eachWithIndex { id, idx ->
+        if (id) out[id.toString()] = (idx < names.size() && names[idx]) ? names[idx].toString() : id.toString()
+    }
+    return out
 }
 
 /**
@@ -1727,6 +1776,12 @@ private Map buildCoreEventFromDevice(def dev, String eventType, Integer runtimeS
  */
 private boolean _postToCoreWithJwt(Object body) {
     if (enableDebugLogging) log.debug "🚀 _postToCoreWithJwt called"
+    if (_statusOnly()) {
+        // The chosen thermostat reports through its own connection; sending
+        // this hub's runtime for it would count the same runs twice.
+        if (enableDebugLogging) log.debug "Status only (${state.sfpHvacName}): runtime not sent"
+        return true
+    }
 
     List batch = (body instanceof List) ? (body as List) : [body]
 
