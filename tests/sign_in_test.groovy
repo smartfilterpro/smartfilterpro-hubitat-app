@@ -185,6 +185,25 @@ test("cancelling on smartfilterpro.com is reported, not treated as an error to r
     check(h.rendered.last().data.contains("cancelled"), "${h.rendered.last().data}")
 }
 
+test("the finish page links back to the app on the hub and never says to tap the close button to get back") {
+    def h = harness()
+    h.clock = t("2026-11-24 10:00:00")
+    h.app.binding.getVariable("location").hub = [localIP: "192.168.4.2"]
+    Map q = query(startSignIn(h))
+    h.hubTokenAnswer = bubbleHubToken(q.code_challenge, twoThermostats)
+    h.web("oauthCallback", [code: "code-1", state: q.state])
+    String page = h.rendered.last().data
+    check(page.contains('href="http://192.168.4.2/installedapp/configure/7"') && page.contains("Back to SmartFilterPro settings"), page)
+    check(page.contains("back arrow") && !page.contains("or <b>Done</b>"), page)
+
+    def h2 = harness()
+    h2.clock = t("2026-11-24 10:00:00")
+    Map q2 = query(startSignIn(h2))
+    h2.web("oauthCallback", [error: "access_denied", state: q2.state])
+    String page2 = h2.rendered.last().data
+    check(!page2.contains("installedapp") && page2.contains("back arrow"), "no hub address known: no button, back arrow only")
+}
+
 test("the email + password sign-in is gone, and a saved email or password is removed") {
     def h = harness()
     check(!h.app.metaClass.respondsTo(h.app, "cloudLogin"), "no cloudLogin handler (the /login endpoint is gone)")

@@ -559,15 +559,15 @@ def oauthCallback() {
 
     if (params?.error) {
         state.lastLoginError = "Sign-in was cancelled on smartfilterpro.com"
-        return _html("Sign-in was cancelled. Close this tab and tap Sign in with SmartFilterPro again.")
+        return _html("Sign-in was cancelled", "Back in Hubitat, tap Sign in with SmartFilterPro to try again.")
     }
     if (!code) {
         state.lastLoginError = "Sign-in returned no code"
-        return _html("Sign-in didn't complete. Close this tab and try again.")
+        return _html("Sign-in didn't finish", "Back in Hubitat, tap Sign in with SmartFilterPro to try again.")
     }
     if (!pending?.verifier || (now() - (pending.createdAt as Long)) > OAUTH_PENDING_TTL_MS) {
         state.lastLoginError = "Sign-in link expired"
-        return _html("That sign-in link has expired. Go back to the Hubitat app and tap Sign in with SmartFilterPro again.")
+        return _html("That sign-in link has expired", "Back in Hubitat, tap Sign in with SmartFilterPro again for a fresh one.")
     }
 
     try {
@@ -589,18 +589,19 @@ def oauthCallback() {
             // Never log the body: on success it holds tokens. The error is a short code.
             log.warn "Sign in with SmartFilterPro: no tokens returned (${body?.error ?: 'no error given'})"
             state.lastLoginError = "SmartFilterPro didn't accept the sign-in (${body?.error ?: 'no tokens'})"
-            return _html("SmartFilterPro didn't accept that sign-in. Close this tab and tap Sign in with SmartFilterPro again.")
+            return _html("SmartFilterPro didn't accept that sign-in", "Back in Hubitat, tap Sign in with SmartFilterPro to try again.")
         }
 
         _applySignIn(body, "Sign in with SmartFilterPro")
         Map got = (state.sfpHvacChoices instanceof Map) ? (state.sfpHvacChoices as Map) : [:]
-        String next = got.isEmpty() ? " Your account has no Hubitat thermostat yet: add one in the SmartFilterPro app, then sign in again." :
-                      _needsHvacChoice() ? " Then choose which thermostat this hub controls." : ""
-        _html("Signed in to SmartFilterPro. Close this tab and return to the Hubitat app.${next}")
+        String next = got.isEmpty() ? "Your SmartFilterPro account has no Hubitat thermostat yet. Add your Hubitat thermostat in the SmartFilterPro app, then come back to Hubitat and tap Sign in with SmartFilterPro again." :
+                      _needsHvacChoice() ? "Next, back in Hubitat, choose which thermostat this hub controls." :
+                      "Your hub is linked. There's nothing else to do."
+        _html("Signed in to SmartFilterPro", next, true)
     } catch (e) {
         log.error "Sign in with SmartFilterPro failed: ${e.class.simpleName}: ${e.message}"
         state.lastLoginError = "Sign-in failed: ${e.class.simpleName}"
-        _html("Sign-in failed. Close this tab and try again in a minute.")
+        _html("Sign-in failed", "Back in Hubitat, wait a minute and tap Sign in with SmartFilterPro again.")
     }
 }
 
@@ -671,8 +672,51 @@ private boolean _needsHvacChoice() {
     return choices instanceof Map && choices.size() > 1 && state.sfpHvacId == null
 }
 
-private def _html(String msg) {
-    render(contentType: "text/html", data: "<html><body><h3>${msg}</h3></body></html>")
+/**
+ * The page the sign-in ends on. On a phone it opens in the Hubitat app's
+ * own browser, the same one that shows the hub's pages, so tapping ✕ there
+ * leaves hub management altogether. The page links straight back to this
+ * app's settings on the hub instead (works on the home network), and
+ * otherwise says to use the back arrow.
+ * Phone-sized, in SmartFilterPro's colours; no scripts or outside files.
+ */
+private def _html(String title, String detail = "", boolean ok = false) {
+    String mark = ok ? "&#10003;" : "!"
+    String markBg = ok ? "#b5c989" : "#e8b4a0"
+    String back = _hubAppPageUrl()
+    String page = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SmartFilterPro</title>
+<style>
+body{margin:0;background:#f6f4ef;color:#2f383a;font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:440px;margin:0 auto;padding:48px 24px}
+.mark{width:64px;height:64px;border-radius:50%;background:${markBg};color:#2f383a;font-size:34px;font-weight:700;display:flex;align-items:center;justify-content:center}
+h1{font-size:26px;line-height:1.2;margin:24px 0 12px}
+p{margin:0 0 16px}
+.btn{display:block;margin-top:32px;padding:16px;border-radius:12px;background:#2f383a;color:#f6f4ef;text-align:center;font-weight:600;text-decoration:none}
+.back{margin-top:20px;font-size:15px;color:#5a6366}
+</style></head><body><main>
+<div class="mark">${mark}</div>
+<h1>${_esc(title)}</h1>
+${detail ? "<p>${_esc(detail)}</p>" : ""}
+${back ? "<a class=\"btn\" href=\"${_esc(back)}\">Back to SmartFilterPro settings</a>" : ""}
+<p class="back">${back ? "If that button doesn't open, use" : "To get back to Hubitat, use"} the browser's back arrow. On a phone, don't tap <b>&#10005;</b>: it closes Hubitat's screens too. On a computer, you can close this tab.</p>
+</main></body></html>"""
+    render(contentType: "text/html", data: page)
+}
+
+/** This app's settings page on the hub's own web page, or null when the hub's address is unknown. */
+private String _hubAppPageUrl() {
+    try {
+        String ip = location?.hub?.localIP?.toString()
+        return (ip && app?.id) ? "http://${ip}/installedapp/configure/${app.id}" : null
+    } catch (e) {
+        return null
+    }
+}
+
+private String _esc(String s) {
+    return (s ?: "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 }
 
 private Map _bubbleBody(Map resp) {
