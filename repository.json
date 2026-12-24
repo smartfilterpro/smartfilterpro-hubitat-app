@@ -1,0 +1,17 @@
+{
+  "author": "SmartFilterPro",
+  "gitHubUrl": "https://github.com/smartfilterpro/smartfilterpro-hubitat-app",
+  "packages": [
+    {
+      "name": "SmartFilterPro Thermostat Bridge",
+      "category": "Integrations",
+      "location": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/main/packageManifest.json",
+      "description": "Tracks your thermostat's heating, cooling and fan runtime so SmartFilterPro knows when your air filter needs changing.",
+      "tags": [
+        "Climate Control",
+        "Cloud",
+        "Monitoring"
+      ]
+    }
+  ]
+}

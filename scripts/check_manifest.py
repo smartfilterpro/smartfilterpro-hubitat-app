@@ -86,5 +86,37 @@ if beta_version is not None:
 ids = [e.get("id") for e in entries]
 check("app/driver ids are unique", len(ids) == len(set(ids)))
 
+# repository.json is what HPM's public list (HubitatCommunity/
+# hubitat-packagerepositories) points at, so the package can be found with
+# HPM's search. Its category and tags must come from HPM's own lists
+# (settings.json in that repository) or HPM hides the package.
+HPM_CATEGORIES = {"Control", "Convenience", "Integrations", "Notifications", "Security", "Utility"}
+HPM_TAGS = {
+    "Alarm Systems", "Appliances", "Automations & Groups", "Bathroom", "Buttons", "Cameras",
+    "Cleaning Devices", "Climate Control", "Cloud", "Dashboards", "Doors & Windows",
+    "Energy Monitoring", "Garage Doors", "HDMI", "Health & Fitness", "IR & RF", "Irrigation", "KVM",
+    "LAN", "Lights & Switches", "Locks", "Matter", "Misc. Devices", "Monitoring", "Motion Control",
+    "MQTT", "Multimedia", "Multi Sensors", "Notifications", "Pets & Animals", "Pools & Spas",
+    "Presence & Location", "Relays", "Repeaters & Extenders", "Safety & Security", "Scales", "Shower",
+    "Sleep", "Speakers", "Tasmota", "Temperature & Humidity", "Timers", "Tools & Utilities", "Valves",
+    "Vehicles & Transportation", "Voice Assistants", "Water Heater", "Water", "Weather",
+    "Window Coverings", "Zigbee", "ZWave",
+}
+repo_file = ROOT / "repository.json"
+check("repository.json exists", repo_file.is_file())
+if repo_file.is_file():
+    repo = json.loads(repo_file.read_text())
+    pkgs = repo.get("packages") or []
+    check("repository.json lists exactly one package", len(pkgs) == 1, str(len(pkgs)))
+    for pkg in pkgs:
+        check("repository.json: location is the manifest on main",
+              pkg.get("location") == f"{RAW}/main/packageManifest.json", pkg.get("location", ""))
+        check("repository.json: name matches packageName",
+              pkg.get("name") == manifest.get("packageName"), f"{pkg.get('name')} vs {manifest.get('packageName')}")
+        check("repository.json: category is one HPM knows", pkg.get("category") in HPM_CATEGORIES, pkg.get("category", ""))
+        bad = [t for t in pkg.get("tags", []) if t not in HPM_TAGS]
+        check("repository.json: tags are ones HPM knows", pkg.get("tags") and not bad, ", ".join(bad))
+        check("repository.json: description present", bool(pkg.get("description")))
+
 print("\nAll checks passed" if failures == 0 else f"\n{failures} check(s) failed")
 sys.exit(0 if failures == 0 else 1)
