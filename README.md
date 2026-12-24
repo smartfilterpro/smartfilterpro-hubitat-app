@@ -60,8 +60,8 @@ With a manual install you update by importing the same URLs again.
 2. **Thermostat device on this hub**: choose the Hubitat-connected thermostat to track.
 3. Under **Account Link**, tap **Sign in with SmartFilterPro**. A browser tab opens smartfilterpro.com.
 4. Sign in the way you normally do in the SmartFilterPro app (**Apple, Google or email**), then tap **Allow**.
-5. When the tab says **Signed in to SmartFilterPro**, close it and go back to the app page.
-6. If your account has more than one Hubitat thermostat, tap **Choose Thermostat** and pick the one this hub controls. It's saved as soon as you pick it, and **Switch Thermostat** stays on the app page if you want to change it later.
+5. When the page says **Signed in to SmartFilterPro**, tap **Back to SmartFilterPro settings** (or use the browser's back arrow).
+6. If your account has more than one thermostat, tap **Choose Thermostat** and pick the one this hub controls. It's saved as soon as you pick it, and **Switch Thermostat** stays on the app page if you want to change it later. Thermostats marked **status only** are connected to SmartFilterPro another way (for example Ecobee or Nest): pick one to see its filter status and reset it from Hubitat. The hub sends no runtime for it, so nothing is counted twice.
 7. Click **Done**. The page shows **Linked ✅** with the thermostat's name.
 
 The sign-in link is good for 15 minutes; if it expires, tap the button again. The hub never sees your password: you sign in on smartfilterpro.com, and SmartFilterPro gives the hub its own sign-in. (The old email and password fields were removed in version 1.0.12; hubs linked that way keep working.)
