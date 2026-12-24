@@ -1,5 +1,5 @@
 /**
- * SmartFilterPro Thermostat Bridge (Hubitat) — 8-State System (2025-10-18)
+ * SmartFilterPro Thermostat Bridge (Hubitat) (2025-10-18; "(8-State)" dropped from the name in 1.0.15)
  *   - Posts runtime and telemetry directly to Core with Bubble-issued JWT
  *   - 8-State classification: Cooling_Fan, Cooling, Heating_Fan, Heating, AuxHeat_Fan, AuxHeat, Fan_only, Fan_off
  *   - Automatically refreshes core_token if Core returns 401
@@ -32,7 +32,7 @@ import groovy.transform.Field
 // APP_VERSION must equal "version" in packageManifest.json (and
 // DRIVER_VERSION in both drivers). scripts/check_manifest.py enforces it in
 // CI; the release workflow tags main as v<version> once they agree.
-@Field static final String  APP_VERSION = "1.0.14"
+@Field static final String  APP_VERSION = "1.0.15"
 @Field static final String  VERSION_CHECK_URL = "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/main/packageManifest.json"
 
 // "Sign in with SmartFilterPro" (OAuth authorization code + PKCE). The hub
@@ -102,10 +102,10 @@ import groovy.transform.Field
 /* ============================== METADATA ============================== */
 
 definition(
-    name: "SmartFilterPro Thermostat Bridge (8-State)",
+    name: "SmartFilterPro Thermostat Bridge",
     namespace: "smartfilterpro",
     author: "Eric Hanfman",
-    description: "Tracks thermostat runtime with 8-state system & posts directly to Core with JWT.",
+    description: "Tracks your thermostat's heating, cooling and fan runtime for SmartFilterPro filter tracking.",
     category: "Convenience",
     importUrl: "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/main/SmartFilterProHubitatApp.groovy",
     iconUrl: "https://51568b615cebbb736b16194a197c101f.cdn.bubble.io/f1752759064237x462020606147641540/sfp%20image.svg",
@@ -124,7 +124,7 @@ preferences {
 /* ============================== MAIN PAGE ============================== */
 
 def mainPage() {
-    dynamicPage(name: "mainPage", title: "SmartFilterPro (8-State)", install: true, uninstall: true) {
+    dynamicPage(name: "mainPage", title: "SmartFilterPro", install: true, uninstall: true) {
         if (state.updateAvailable && state.latestVersion) {
             section("Update Available") {
                 paragraph "<b>Version ${state.latestVersion} is available!</b> You are running ${APP_VERSION}."
@@ -754,7 +754,7 @@ def updated()  {
 }
 
 def initialize() {
-    log.info "🔧 Initializing SmartFilterPro Bridge (8-State System)…"
+    log.info "🔧 Initializing SmartFilterPro Bridge…"
 
     if (settings.thermostat) {
         log.info "📡 Subscribing to thermostat: ${settings.thermostat.displayName} (ID: ${settings.thermostat.getId()})"
