@@ -254,11 +254,11 @@ test("picking a thermostat saves it straight away (no Save step), and it can be 
     check(h.stateStore.sfpHvacId == "hv-1", "an id that isn't on the account is ignored")
 }
 
-test("an account with no Hubitat thermostat is told what to do") {
+test("an account with no thermostats is told what to do") {
     def h = harness()
     linked(h, [:], null)
     List main = h.showPage("mainPage")
-    check(text(main).contains("no Hubitat thermostat yet"), text(main))
+    check(text(main).contains("no thermostats yet"), text(main))
     check(hrefs(main).contains("Sign in with SmartFilterPro"), "offers to sign in again after adding one")
 }
 
@@ -267,6 +267,70 @@ test("the Hubitat device setting is labelled as the device on this hub") {
     linked(h, ["hv-1": "Upstairs"], "hv-1")
     Map dev = h.showPage("mainPage").find { it.input == "thermostat" }
     check(dev?.title == "Thermostat device on this hub", "${dev?.title}")
+}
+
+println "\n(e) status-only thermostats (connected to SmartFilterPro some other way)"
+Map withStatusOnly = twoThermostats + [hvac_id: ["hv-1"], hvac_name: ["Hub Upstairs"],
+                                       status_hvac_id: ["eco-1", "hv-1"], status_hvac_name: ["Ecobee Downstairs", "dupe"]]
+
+test("sign-in keeps the hub's own thermostats and the account's others, marked status only") {
+    def h = harness()
+    h.clock = t("2026-11-24 10:00:00")
+    Map q = query(startSignIn(h))
+    h.hubTokenAnswer = bubbleHubToken(q.code_challenge, withStatusOnly)
+    h.web("oauthCallback", [code: "code-1", state: q.state])
+    def s = h.stateStore
+    check(s.sfpHvacChoices == ["hv-1": "Hub Upstairs"], "own: ${s.sfpHvacChoices}")
+    check(s.sfpStatusChoices == ["eco-1": "Ecobee Downstairs"], "status only, without the hub's own: ${s.sfpStatusChoices}")
+    check(s.sfpHvacId == "hv-1", "the single Hubitat thermostat is picked, never a status-only one: ${s.sfpHvacId}")
+    List sel = h.showPage("selectHvacPage")
+    Map picker = sel.find { it.input == "chosenHvac" }
+    check(picker.options == ["hv-1": "Hub Upstairs", "eco-1": "Ecobee Downstairs (status only)"], "${picker.options}")
+}
+
+test("an account with only status-only thermostats asks which, and says why nothing is sent") {
+    def h = harness()
+    h.clock = t("2026-11-24 10:00:00")
+    Map q = query(startSignIn(h))
+    h.hubTokenAnswer = bubbleHubToken(q.code_challenge, twoThermostats + [hvac_id: [], hvac_name: [],
+                                                                         status_hvac_id: ["eco-1"], status_hvac_name: ["Ecobee Downstairs"]])
+    h.web("oauthCallback", [code: "code-1", state: q.state])
+    check(h.stateStore.sfpHvacId == null, "not picked without asking")
+    check(h.rendered.last().data.contains("choose which thermostat"), "${h.rendered.last().data}")
+    h.settings.chosenHvac = "eco-1"
+    List sel = h.showPage("selectHvacPage")
+    check(h.stateStore.sfpHvacId == "eco-1" && h.stateStore.sfpHvacName == "Ecobee Downstairs", "saved")
+    check(text(sel).contains("status only"), text(sel))
+}
+
+test("a status-only thermostat never gets runtime from this hub") {
+    def h = harness()
+    linked(h, ["hv-1": "Hub Upstairs"], "eco-1")
+    h.stateStore.sfpStatusChoices = ["eco-1": "Ecobee Downstairs"]
+    h.stateStore.sfpHvacName = "Ecobee Downstairs"
+    h.clock += 60000L
+    h.deviceEvent("thermostatOperatingState", "heating")
+    h.advanceTo((long) (h.clock + 30L * 60000L))
+    h.deviceEvent("thermostatOperatingState", "idle")
+    h.advanceTo((long) (h.clock + 10L * 60000L))
+    check(h.attempts.isEmpty() && h.core.isEmpty(), "nothing posted to Core: ${h.attempts.size()} attempts")
+    check(text(h.showPage("mainPage")).contains("Status only"), "main page explains it")
+
+    // Switching to the hub's own thermostat starts sending again.
+    h.stateStore.sfpHvacId = "hv-1"
+    h.stateStore.sfpHvacName = "Hub Upstairs"
+    h.deviceEvent("thermostatOperatingState", "heating")
+    h.advanceTo((long) (h.clock + 5L * 60000L))
+    check(!h.core.isEmpty() && h.core.every { it.device_id == "hv-1" }, "runtime goes to the Hubitat thermostat: ${h.core*.device_id}")
+}
+
+test("an older hub_token without status lists still works as before") {
+    def h = harness()
+    h.clock = t("2026-11-24 10:00:00")
+    Map q = query(startSignIn(h))
+    h.hubTokenAnswer = bubbleHubToken(q.code_challenge, twoThermostats)
+    h.web("oauthCallback", [code: "code-1", state: q.state])
+    check(h.stateStore.sfpStatusChoices == [:] && h.stateStore.sfpHvacChoices.size() == 2, "${h.stateStore.sfpStatusChoices}")
 }
 
 println "\n${passed} passed, ${failures.size()} failed"
