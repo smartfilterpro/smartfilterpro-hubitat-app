@@ -102,6 +102,12 @@ The app posts thermostat events (mode changes, runtime checkpoints, telemetry) t
 
 ---
 
+## License
+
+The code in this repository is released under the [MIT License](LICENSE). It covers this code only, not the SmartFilterPro name, app or service.
+
+---
+
 ## For maintainers: branches and releases
 
 - `dev` is where changes land first. `main` only receives merges from `dev` once they have been tested on a hub with HPM's pre-release setting on.
