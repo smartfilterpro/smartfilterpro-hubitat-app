@@ -33,7 +33,7 @@ This is a custom Hubitat app that tracks HVAC runtime based on actual thermostat
    https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/main/packageManifest.json
    ```
 
-3. HPM asks which optional drivers to include. Select **SmartFilterPro Status Sensor** and **SmartFilterPro Reset Button** if you want filter health on a dashboard or a reset button on the hub. You can add them later with **Modify** in HPM.
+3. HPM installs the app together with its two drivers, **SmartFilterPro Status Sensor** and **SmartFilterPro Reset Button**. The drivers add nothing to your hub by themselves: the app uses them only when you turn on **Create Status Device** or **Create Reset Button**.
 4. HPM installs the app, enables OAuth for it, and offers updates under **Update** whenever a new version is published. The app also shows an "update available" banner and can send a push notification.
 
 **Beta builds (for testers only):** in HPM's settings, turn on **When updating, install pre-release versions**, choose SmartFilterPro in the list that appears, then update the package. Beta builds come from the `dev` branch and may be unfinished; turn the setting off to go back to the stable release.
@@ -51,7 +51,7 @@ This is a custom Hubitat app that tracks HVAC runtime based on actual thermostat
    ```
 
 3. **Enable OAuth:** on the same page click **OAuth → Enable OAuth in App → Update**. Sign-in needs it: SmartFilterPro sends you back to the app through Hubitat's cloud.
-4. *(Optional)* Only if you want the status and reset devices: under `Drivers Code`, import and save the two drivers at the same address (`SmartFilterProResetStatus.groovy` and `SmartFilterProResetButton.groovy`). Don't create devices from them yourself; the app creates and links them when you turn on **Create Status Device** / **Create Reset Button** and click **Done**.
+4. Under `Drivers Code`, import and save the two drivers at the same address (`SmartFilterProResetStatus.groovy` and `SmartFilterProResetButton.groovy`). The app needs them for **Create Status Device** / **Create Reset Button**. Don't create devices from them yourself; the app creates and links them when you turn those settings on and click **Done**.
 
 With a manual install you update by importing the same URLs again.
 
@@ -70,7 +70,7 @@ With a manual install you update by importing the same URLs again.
 The sign-in link is good for 15 minutes; if it expires, tap the button again. The hub never sees your password: you sign in on smartfilterpro.com, and SmartFilterPro gives the hub its own sign-in. (The old email and password fields were removed in version 1.0.12; hubs linked that way keep working.)
 
 Other options on the app page:
-- **Create Status Device / Create Reset Button**: optional child devices showing filter health and resetting filter tracking. Each needs its driver installed first (see **Install**), and is created when you click **Done**.
+- **Create Status Device / Create Reset Button**: optional child devices showing filter health and resetting filter tracking. Each uses one of the package's drivers (HPM installs both with the app), and is created when you click **Done**.
 - **Update Notifications**: devices (e.g. the Hubitat mobile app) to notify when an update is available or the hub's sign-in needs renewing.
 - **Enable Debug Logging**: verbose logs. It's on by default; turn it off once everything works.
 - **Use Test Environment** (testers only): routes both the SmartFilterPro sign-in and the runtime posts to the development environment. Leave it off unless SmartFilterPro support asked you to use it.
