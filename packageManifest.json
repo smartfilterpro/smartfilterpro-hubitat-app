@@ -1,11 +1,11 @@
 {
   "packageName": "SmartFilterPro Thermostat Bridge",
   "author": "Eric Hanfman",
-  "version": "1.0.16",
+  "version": "1.0.17",
   "minimumHEVersion": "2.3.0",
-  "dateReleased": "2026-12-24",
-  "releaseNotes": "You can now pick any thermostat on your SmartFilterPro account, not just Hubitat ones. Thermostats connected to SmartFilterPro another way (for example Ecobee or Nest) are marked \"status only\": the hub shows their filter status and can reset the filter, but sends no runtime for them, so nothing is counted twice. Your current sign-in and thermostat stay as they are; tap Re-link to see the new choices.",
-  "betaVersion": "1.0.16",
+  "dateReleased": "2026-12-28",
+  "releaseNotes": "The Status Sensor and Reset Button drivers now install with the app, so Create Status Device and Create Reset Button always work when you turn them on. Updating adds the two drivers if you didn't install them before. Nothing new appears on your hub until you turn those settings on.",
+  "betaVersion": "1.0.17",
   "communityLink": "",
   "gitHubUrl": "https://github.com/smartfilterpro/smartfilterpro-hubitat-app",
   "apps": [
@@ -13,7 +13,7 @@
       "id": "5a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d",
       "name": "SmartFilterPro Thermostat Bridge",
       "namespace": "smartfilterpro",
-      "location": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/v1.0.16/SmartFilterProHubitatApp.groovy",
+      "location": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/v1.0.17/SmartFilterProHubitatApp.groovy",
       "betaLocation": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/dev/SmartFilterProHubitatApp.groovy",
       "required": true,
       "oauth": true,
@@ -25,17 +25,17 @@
       "id": "6b2c3d4e-5f6a-7b8c-9d0e-1f2a3b4c5d6e",
       "name": "SmartFilterPro Status Sensor",
       "namespace": "smartfilterpro",
-      "location": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/v1.0.16/SmartFilterProResetStatus.groovy",
+      "location": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/v1.0.17/SmartFilterProResetStatus.groovy",
       "betaLocation": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/dev/SmartFilterProResetStatus.groovy",
-      "required": false
+      "required": true
     },
     {
       "id": "7c3d4e5f-6a7b-8c9d-0e1f-2a3b4c5d6e7f",
       "name": "SmartFilterPro Reset Button",
       "namespace": "smartfilterpro",
-      "location": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/v1.0.16/SmartFilterProResetButton.groovy",
+      "location": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/v1.0.17/SmartFilterProResetButton.groovy",
       "betaLocation": "https://raw.githubusercontent.com/smartfilterpro/smartfilterpro-hubitat-app/dev/SmartFilterProResetButton.groovy",
-      "required": false
+      "required": true
     }
   ]
 }
